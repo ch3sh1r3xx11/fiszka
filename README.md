@@ -11,21 +11,22 @@ tags:
 - embeddinggemma
 ---
 
-# Fiszka 0.3: a small network that recognizes AI topics
+# Fiszka 0.6: a small network that reads AI news and papers
 
-Fiszka reads an AI paper abstract or a news article and returns its main topics, from zero to three
-out of 17 (language models, agents, security, robotics, business, policy and more).
-It is a 252,194-weight network on top of EmbeddingGemma 2 embeddings. The network itself needs a few
-microseconds per text on a CPU; computing the embedding is the slow part.
+Give Fiszka an AI paper abstract or a news article and it returns three things:
 
-![Fiszka on the lab's page: a news post about AlphaGenome 2 passes through layers 768, 256, 128 and 64 and lands on Healthcare (0.99) and Machine learning (0.77)](fiszka.jpg)
+- **topics**: one to three out of 17 (language models, agents, security, robotics, business and more),
+- **section**: technology, business, policy or ecosystem,
+- **type**: news, release, analysis, tutorial, opinion, paper or incident.
 
-Built by [Creative AI Driven PM](https://creativeaidrivenpm.com/) in [aipoc-lab](https://aipoclab.creativeaidrivenpm.com/),
+It is one 401,396-weight network on top of EmbeddingGemma 2 embeddings. It runs on a CPU with numpy; computing the embedding is the slow part.
+
+![Fiszka 0.3 on the lab's page: a news post passes through the layers and lands on its topics](fiszka.jpg)
+
+Built by [Creative AI Driven PM](https://creativeaidrivenpm.com/) in [aipoc-lab](https://aipoclab.creativeaidrivenpm.com/en),
 a one-person AI lab. I learn, build and test what actually works.
-Since 7 November 2026 Fiszka has tagged every new text in the lab's pipeline.
-Live demo: [aipoclab.creativeaidrivenpm.com/en/fiszka](https://aipoclab.creativeaidrivenpm.com/en/fiszka)
-(click a text and the network recomputes it in your browser).
-Project page: [ch3sh1r3xx11.github.io/fiszka](https://ch3sh1r3xx11.github.io/fiszka/).
+Fiszka has tagged new texts in the lab since 7 November 2026, version 0.6 since 23 December 2026.
+Live demo of 0.6 in your browser: [aipoclab.creativeaidrivenpm.com/en/fiszka](https://aipoclab.creativeaidrivenpm.com/en/fiszka).
 
 ## Quick start
 
@@ -35,94 +36,59 @@ pip install numpy
 python fiszka.py --title "ReAct agents for web browsing" --text "We present an agent that plans multi-step actions ..."
 ```
 
-Output is one JSON line per text: the chosen topics plus the probability for each of the 17 topics.
+The text needs at least 200 characters. Output is one JSON line per text: topics, section, type and all probabilities.
 For many texts, send JSON lines `{"title": ..., "text": ...}` on stdin.
-Already have 768-d EmbeddingGemma 2 vectors? Use `--vectors file.npy`. Ollama is then not needed.
+Already have 768-d EmbeddingGemma 2 vectors? Add `--vectors file.npy`, one row per text. Ollama is then not needed.
 
-`fiszka.py` needs only numpy and the Python standard library. `model.safetensors` also loads with the
-`safetensors` library; the layers are stored like `torch.nn.Linear` (`out_features × in_features`).
+## What changed since 0.3
 
-## Topics
+| | 0.3 | 0.6 |
+|---|---|---|
+| Output | topics | topics, section, type |
+| Reads | the embedding | the embedding and 5,000 words and word pairs |
+| Weights | 252,194 | 401,396 |
+| No topic over the threshold | empty list | the single most confident topic |
+| Topic F1, hand-labelled set 1 (75 texts) | 0.510 | **0.542** |
+| Topic F1, hand-labelled set 2 (83 texts) | 0.554 | **0.640** |
 
-| key | topic | key | topic |
-|---|---|---|---|
-| `llm` | Language models | `hardware` | Hardware |
-| `ml` | Machine learning | `tooling` | Tooling |
-| `evaluation` | Evaluation | `healthcare` | Healthcare |
-| `agents` | Agents | `business` | Business |
-| `multimodal` | Multimodal | `automation` | Automation |
-| `security` | Security | `policy` | Policy & regulation |
-| `reinforcement-learning` | Reinforcement learning | `open-source` | Open source |
-| `rag` | RAG & retrieval | `education` | Education |
-| `robotics` | Robotics | | |
+**Read the F1 gain with care:** I refined the topic definitions after looking at these same 158 texts, so it may be overstated.
+In a blind test on 80 texts where the two versions disagreed, I picked 0.6 38 times, 0.3 26 times, and 16 were ties. That points the same way, but it is not proof.
 
-A topic counts only when it is the main subject of the text, not a tool used along the way.
-A paper that uses ChatGPT to grade essays is `education`, not `llm`.
+Version 0.3 is still here, complete, in [`v0.3/`](v0.3): weights, code, training script and its model card.
+
+## Section and type
+
+Measured on the newest news and blog posts, only where two teacher models agreed. This is agreement with models, not with a person,
+and the same models labelled the training data.
+
+| | Texts | Agreement | Weak spots |
+|---|---:|---:|---|
+| Section | 140 | 91.4% | ecosystem (one example in the test) |
+| Type | 129 | 76.0% | paper outside arXiv 1 of 5, release 39 of 51, almost no incidents or tutorials to test on |
 
 ## How it works
 
-1. Text preparation: the arXiv announcement header and HTML are stripped, then the input becomes
-   `title: {title} | text: {first 4,000 characters}`. Texts under 200 characters get no topics.
+1. The arXiv header and HTML are stripped, then the input is `title: {title} | text: {first 4,000 characters}`.
 2. EmbeddingGemma 2 (`embeddinggemma-2:270m` in Ollama) turns the text into 768 numbers.
-3. The network: 768 → 256 → 128 → 64 → 17 with ReLU, plus a direct linear path 768 → 17
-   (a logistic regression inside, which the hidden layers correct). Sigmoid per topic.
-4. Decision: topics with probability ≥ 0.5, at most the three most confident.
+3. Three hidden layers (256, 128, 64, ReLU), a direct path from the embedding, and TF-IDF votes from 5,000 known words all add up to 28 outputs.
+4. 17 topics (independent, threshold 0.517, at most three), 4 sections and 7 types (one of each).
 
-## Training data and labels
+## Training
 
-- 9,968 texts the lab collected between August and October 2026: 8,241 arXiv cs.AI abstracts
-  and 1,727 AI company blog posts and news articles.
-- The whole training set is public: [aipoc-lab/fiszka-dataset](https://huggingface.co/datasets/aipoc-lab/fiszka-dataset)
-  (arXiv titles and abstracts, titles and links of web articles, both teachers' answers, the vectors).
-  `python train.py --data fiszka-dataset --out my-fiszka` (numpy + PyTorch, CPU) reproduces these weights exactly.
-- Labels come from two open-weight language models acting as teachers: DeepSeek V4.1 Flash 1017 (MIT)
-  and NVIDIA Nemotron 3.5 Lightning (OpenMDW 1.1). A topic is a label only when **both** gave it.
-  No labels from closed models were used.
-- Class weights for rare topics; early stopping and the threshold were chosen on the newest 20% of the data (1,994 texts).
-
-## Evaluation
-
-Measured against topics assigned by hand by one person (the lab's author), on texts the model never saw.
-F1 is the balance between "found the right topics" (recall) and "did not add wrong ones" (precision).
-
-| Test set | Texts | Precision | Recall | F1 |
-|---|---:|---:|---:|---:|
-| Hand-labelled set 1 | 75 | 0.458 | 0.575 | **0.510** |
-| Hand-labelled set 2 (newer texts, labelled later) | 83 | 0.538 | 0.571 | **0.554** |
-| arXiv papers vs the authors' own arXiv categories | 2,522 | – | 0.803 | – |
-
-For scale, on set 2 the teachers' own labels scored F1 0.508 (both teachers) and 0.559 (DeepSeek alone).
-Fiszka matches the labels it learned from: the limit is the quality of the labels, not the size of the network.
-
-### Compared with Gemini (take it with a grain of salt)
-
-Before Fiszka, the lab tagged texts with Gemini 3.5 Flash Lite. On set 1 those tags scored F1 0.342
-(precision 0.295, recall 0.407), Fiszka 0.510. This is our internal test of our own setup, not a verdict on Gemini:
-the Gemini tags came from our prompt and from an older list of 13 topics without `business` and `policy`,
-so part of the gap comes from topics Gemini was never asked about. In our use case Fiszka came out better,
-and that is all this number says. Gemini tags were used only for this comparison, never for training.
-
-## Version 0.4 did not win
-
-Before release I tried a 0.4: the same network that also reads 5,000 words directly (337,211 weights).
-It scored 0.486 vs 0.510 on set 1 and 0.580 vs 0.554 on set 2. Overall a tie, so 0.3 stays.
-Fine-tuning on the 160 hand labels gave +0.010 F1, within chance. The full protocol, including
-failed attempts, is kept in the lab.
+About 27,000 texts the lab collected between August and December 2026, mostly arXiv abstracts. Labels come from open-weight models only:
+DeepSeek V4.1 Flash 1017, Qwen4 35B and NVIDIA Nemotron 3.5 Lightning. My hand-labelled texts were used for testing, never for training.
+The 0.6 training set is not public yet. The [public dataset](https://huggingface.co/datasets/aipoc-lab/fiszka-dataset) and `v0.3/train.py` reproduce version 0.3.
 
 ## Limitations
 
-- One person labelled the test sets; their own consistency is low on `llm`, `evaluation`, `agents` and `open-source`.
-- The test sets are small (75 and 83 texts), so differences below about 0.03 F1 are noise.
-- `llm` is under-detected: the second teacher rarely gave it, so the shared labels rarely contain it.
-- Trained on English texts about AI. Other languages and other domains are untested.
-- The vectors must come from `embeddinggemma-2:270m` with exactly the input format above; another embedding model will give meaningless results.
+- One person labelled the topic test sets, and they are small: differences below about 0.03 F1 are noise.
+- Trained on English texts about AI. Other languages and domains are untested.
+- The vectors must come from `embeddinggemma-2:270m` with exactly the input format above.
 - Meant for tagging and browsing content, not for decisions about people.
 
-## Weights on Instagram
+## Links
 
-The whole model also fits in six Instagram images. The decoder that reads the weights back from a
-phone screenshot: [fiszka-dekoder-instagram](https://github.com/ch3sh1r3xx11/fiszka-dekoder-instagram).
-
-## License
+- [Project page](https://ch3sh1r3xx11.github.io/fiszka/) with version 0.3 running in your browser
+- [Version 0.3 on Instagram](https://github.com/ch3sh1r3xx11/fiszka-dekoder-instagram): the whole model in six images, and the decoder
 
 Apache 2.0. EmbeddingGemma 2 is a separate model with its own license and is not included here.

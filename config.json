@@ -1,8 +1,8 @@
 {
  "name": "fiszka",
- "version": "0.3",
+ "version": "0.6",
  "license": "Apache-2.0",
- "parameters": 252194,
+ "parameters": 401396,
  "topics": [
   {
    "key": "llm",
@@ -73,9 +73,63 @@
    "name": "Education"
   }
  ],
- "threshold": 0.5,
+ "sections": [
+  {
+   "key": "business",
+   "name": "Business"
+  },
+  {
+   "key": "ecosystem",
+   "name": "Ecosystem"
+  },
+  {
+   "key": "policy",
+   "name": "Policy"
+  },
+  {
+   "key": "tech",
+   "name": "Technology"
+  }
+ ],
+ "types": [
+  {
+   "key": "analysis",
+   "name": "Analysis"
+  },
+  {
+   "key": "incident",
+   "name": "Incident"
+  },
+  {
+   "key": "news",
+   "name": "News"
+  },
+  {
+   "key": "opinion",
+   "name": "Opinion"
+  },
+  {
+   "key": "paper",
+   "name": "Paper"
+  },
+  {
+   "key": "release",
+   "name": "Release"
+  },
+  {
+   "key": "tutorial",
+   "name": "Tutorial"
+  }
+ ],
+ "threshold": 0.5166666666666667,
  "max_topics": 3,
  "min_chars": 200,
+ "section_weights": [
+  2.6662325859069824,
+  4.247137546539307,
+  3.418759346008301,
+  0.5185920596122742
+ ],
  "embedding": {
   "ollama_model": "embeddinggemma-2:270m",
   "dim": 768,
@@ -87,11 +141,6 @@
   128,
   64
  ],
- "architecture": "768 -> 256 -> 128 -> 64 -> 17 (ReLU) plus a linear skip 768 -> 17, sigmoid outputs",
- "training": {
-  "texts": 9968,
-  "seed": 138,
-  "labels": "topics given by both teachers: DeepSeek V4.1 Flash 1017 and NVIDIA Nemotron 3.5 Lightning",
-  "validation": "walidacja: najnowsze 20% treningu"
- }
+ "words": 5000,
+ "architecture": "768 -> 256 -> 128 -> 64 -> 28 (ReLU) plus linear skips 768 -> 28 and 5000 words -> 28; 17 sigmoid topics, softmax over 4 sections and 7 types"
 }
