@@ -54,7 +54,7 @@ Already have 768-d EmbeddingGemma 2 vectors? Add `--vectors file.npy`, one row p
 **Read the F1 gain with care:** I refined the topic definitions after looking at these same 158 texts, so it may be overstated.
 In a blind test on 80 texts where the two versions disagreed, I picked 0.6 38 times, 0.3 26 times, and 16 were ties. That points the same way, but it is not proof.
 
-Version 0.3 is still here, complete, in [`v0.3/`](v0.3): weights, code, training script and its model card.
+Version 0.3 is still here, complete, in [`v0.3/`](v0.3/README.md): weights, code, training script and its model card.
 
 ## Section and type
 
